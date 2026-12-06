@@ -661,9 +661,11 @@ public sealed class FermataMod : IMod
                         : $"Slot {Slot + 1} is empty|الخانة {Slot + 1} فاضية");
                 Add("slot", "Slot", "الخانة", true, "← → or ✕ to change the slot|← → أو ✕ لتغيير الخانة",
                     (Slot + 1).ToString(), (Slot + 1).ToString());
-                Add("rewind", "Rewind: hold ✕", "ترجيع: اضغط مطوّل ✕", RewindBuffer.Count > 0,
+                // with no controller, rewinding is F3 held (Enter can't be held through the menu closing)
+                var hold = Pads.Keyboard ? "F3" : "✕";
+                Add("rewind", $"Rewind: hold {hold}", $"ترجيع: اضغط مطوّل {hold}", RewindBuffer.Count > 0,
                     RewindBuffer.Count > 0
-                        ? $"Hold ✕ to go back in time ({RewindBuffer.Seconds:0} s kept), let go to play|اضغط ✕ مطوّل ترجع اللعبة لورا، وفكّه تكمل"
+                        ? $"Hold {hold} to go back in time ({RewindBuffer.Seconds:0} s kept), let go to play|اضغط {hold} مطوّل ترجع اللعبة لورا، وفكّه تكمل"
                         : "Nothing to rewind yet, play a little first|ما فيه شي للترجيع، العب شوي أول");
                 Add("turbo", "Frame Unlock on/off", "فك الفريمات (تسريع)", true,
                     "Speeds the game up; choose again to stop|يسرّع اللعبة، واختاره مرة ثانية يوقف",
@@ -828,6 +830,7 @@ public sealed class FermataMod : IMod
                 _waitRelease = false;
                 _rewindFromMenu = _held[Pads.A];
                 UpdateRewind();
+                if (!_rewindFromMenu) Notice("Hold F3 to rewind|اضغط F3 مطوّل للترجيع", 2500);
                 return;
             case "turbo":
                 _turboToggle = !_turboToggle;

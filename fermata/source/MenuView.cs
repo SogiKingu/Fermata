@@ -147,13 +147,37 @@ internal sealed unsafe class MenuView : IFloatingPanel
         return parts;
     }
 
-    private static float GlyphW(float size) => size * 1.3f;
+    /// <summary>With no controller connected, ✕ ○ and the arrows inside text are shown as keyboard keys.</summary>
+    private static string? KeyOf(char glyph) => !Pads.Keyboard
+        ? null
+        : glyph switch
+        {
+            Cross => "Enter",
+            Circle => "Esc",
+            ArrowLeft => "←",
+            ArrowRight => "→",
+            ArrowUp => "↑",
+            ArrowDown => "↓",
+            _ => null
+        };
+
+    private static float KeyCapW(float size, string key)
+    {
+        var tw = ImGui.CalcTextSizeA(Font(true), size * 0.62f, float.MaxValue, 0f, key).X;
+        return Math.Max(size * 1.05f, tw + size * 0.55f);
+    }
+
+    private static float GlyphW(float size, char glyph)
+    {
+        var key = KeyOf(glyph);
+        return key == null ? size * 1.3f : KeyCapW(size, key) + size * 0.3f;
+    }
 
     private static float Measure(ImFontPtr font, float size, string visual)
     {
         float w = 0;
         foreach (var part in Split(visual))
-            w += part.Glyph != '\0' ? GlyphW(size) : ImGui.CalcTextSizeA(font, size, float.MaxValue, 0f, part.Text).X;
+            w += part.Glyph != '\0' ? GlyphW(size, part.Glyph) : ImGui.CalcTextSizeA(font, size, float.MaxValue, 0f, part.Text).X;
         return w;
     }
 
@@ -171,9 +195,9 @@ internal sealed unsafe class MenuView : IFloatingPanel
         {
             if (part.Glyph != '\0')
             {
-                var gw = GlyphW(size);
+                var gw = GlyphW(size, part.Glyph);
                 var c = new Vector2(x + gw / 2f, y + lineH / 2f);
-                Glyph(dl, c, gw, part.Glyph, col);
+                Glyph(dl, c, size, part.Glyph, col);
                 x += gw;
                 continue;
             }
@@ -236,9 +260,23 @@ internal sealed unsafe class MenuView : IFloatingPanel
 
     // ---------------------------------------------------------------- controller buttons
 
-    /// <summary>A button inside text: the Kenney picture tinted in the text colour, or a drawn stand-in.</summary>
-    private static void Glyph(ImDrawListPtr dl, Vector2 c, float box, char glyph, uint col)
+    /// <summary>A button inside text: a keyboard key with no controller, else the Kenney picture tinted in the text colour, or a drawn stand-in.</summary>
+    private static void Glyph(ImDrawListPtr dl, Vector2 c, float size, char glyph, uint col)
     {
+        var key = KeyOf(glyph);
+        if (key != null)
+        {
+            var kw = KeyCapW(size, key);
+            var kh = size * 1.0f;
+            var min = c - new Vector2(kw / 2f, kh / 2f);
+            dl.AddRect(min, min + new Vector2(kw, kh), col, kh * 0.22f, 0, Math.Max(1.5f, size * 0.07f));
+            var kf = Font(true);
+            var ksz = ImGui.CalcTextSizeA(kf, size * 0.62f, float.MaxValue, 0f, key);
+            dl.AddText(kf, size * 0.62f, c - ksz / 2f, col, key);
+            return;
+        }
+
+        var box = size * 1.3f;
         var name = IconOf(glyph);
         var tex = name != null ? Icon(name) : 0;
         if (tex != 0)
@@ -313,7 +351,7 @@ internal sealed unsafe class MenuView : IFloatingPanel
         return w;
     }
 
-    private static void Combo(ImDrawListPtr dl, Vector2 boxMin, Vector2 boxMax, string[] buttons, float s, uint col)
+    private static void Combo(ImDrawListPtr dl, Vector2 boxMin, Vector2 boxMax, string[] buttons, float s, uint col, string sep)
     {
         var h = (boxMax.Y - boxMin.Y) * 0.92f;
         var plus = 20f * s;
@@ -328,8 +366,8 @@ internal sealed unsafe class MenuView : IFloatingPanel
             x += Button(dl, new Vector2(x, y), h, buttons[i], col);
             if (i < buttons.Length - 1)
             {
-                var pw = ImGui.CalcTextSizeA(f, h * 0.45f, float.MaxValue, 0f, "+");
-                dl.AddText(f, h * 0.45f, new Vector2(x + (plus - pw.X) / 2f, y + (h - pw.Y) / 2f), col, "+");
+                var pw = ImGui.CalcTextSizeA(f, h * 0.45f, float.MaxValue, 0f, sep);
+                dl.AddText(f, h * 0.45f, new Vector2(x + (plus - pw.X) / 2f, y + (h - pw.Y) / 2f), col, sep);
                 x += plus;
             }
         }
@@ -337,22 +375,34 @@ internal sealed unsafe class MenuView : IFloatingPanel
 
     // ---------------------------------------------------------------- the menu
 
-    private static (string[] Buttons, string En, string Ar)[] Shortcuts()
+    private static (string[] Buttons, string En, string Ar, string Sep)[] Shortcuts()
     {
+        // no controller connected: the keyboard keys
+        if (Pads.Keyboard)
+            return
+            [
+                (["F2"], "Menu", "القائمة", "+"),
+                (["F5"], "Save", "حفظ الحالة", "+"),
+                (["F8"], "Load", "تحميل الحالة", "+"),
+                (["F6", "F7"], "Slot", "الخانة", "/"),
+                (["F4"], "Unlock (hold)", "فك الفريمات (مطوّل)", "+"),
+                (["F3"], "Rewind (hold)", "ترجيع (مطوّل)", "+"),
+            ];
+
         var menu = Pads.Mode switch
         {
-            "touch" => (new[] { "touchpad" }, "Menu", "القائمة"),
-            "share" => (new[] { "share" }, "Menu", "القائمة"),
-            _ => (new[] { "select", "start" }, "Menu (tap)", "القائمة (ضغطة)")
+            "touch" => (new[] { "touchpad" }, "Menu", "القائمة", "+"),
+            "share" => (new[] { "share" }, "Menu", "القائمة", "+"),
+            _ => (new[] { "select", "start" }, "Menu (tap)", "القائمة (ضغطة)", "+")
         };
         return
         [
             menu,
-            (["select", "start"], "Close (hold)", "إغلاق (مطوّل)"),
-            (["select", "r1"], "Save", "حفظ الحالة"),
-            (["select", "l1"], "Load", "تحميل الحالة"),
-            (["select", "r2"], "Unlock (hold)", "فك الفريمات"),
-            (["select", "l2"], "Rewind (hold)", "ترجيع (مطوّل)"),
+            (["select", "start"], "Close (hold)", "إغلاق (مطوّل)", "+"),
+            (["select", "r1"], "Save", "حفظ الحالة", "+"),
+            (["select", "l1"], "Load", "تحميل الحالة", "+"),
+            (["select", "r2"], "Unlock (hold)", "فك الفريمات", "+"),
+            (["select", "l2"], "Rewind (hold)", "ترجيع (مطوّل)", "+"),
         ];
     }
 
@@ -406,13 +456,13 @@ internal sealed unsafe class MenuView : IFloatingPanel
             var list = Shortcuts();
             var step = Math.Min(row * 2.15f, (H - barH - 16 * s - pad * 0.5f) / list.Length);
             var y = origin.Y + barH + 16 * s;
-            foreach (var (buttons, textEn, textAr) in list)
+            foreach (var (buttons, textEn, textAr, sep) in list)
             {
                 var boxMin = new Vector2(x, y);
                 var boxMax = new Vector2(x + w, y + step * 0.42f);
                 dl.AddRectFilled(boxMin, boxMax, L.Card, round);
                 dl.AddRectFilled(boxMin, new Vector2(boxMin.X + 4 * s, boxMax.Y), L.Accent, round, ImDrawFlags.RoundCornersLeft);
-                Combo(dl, boxMin, boxMax, buttons, s, L.Text);
+                Combo(dl, boxMin, boxMax, buttons, s, L.Text, sep);
                 var lineMin = new Vector2(x, boxMax.Y + step * 0.02f);
                 var lineMax = new Vector2(x + w, y + step * 0.86f);
                 if (en)

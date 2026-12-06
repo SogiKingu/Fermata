@@ -46,6 +46,8 @@ The game compiles the mod itself when it starts; nothing to build.
 | F6 / F7 | Previous / next slot |
 | F3 / F4 (hold) | Rewind / frame unlock |
 
+With no controller connected, the menu shows these keyboard keys instead of controller buttons (Enter to choose, Esc to go back).
+
 A plain Select press still reaches the game (the map) when you let go. L3 + R3 together open the recomp's own menu.
 
 In the menu: D-pad to move, ✕ / A to choose, ○ / B to go back, ← → to change a value.

@@ -1,7 +1,7 @@
 {
     "id": "fermata",
     "name": "Fermata by Sogi",
-    "version": "0.2.0",
+    "version": "0.2.1",
     "author": "Sogi",
     "description": "In-game menu laid out like Oasis Play, in the recomp's own theme: save states, rewind, frame unlock, cheats, quality of life, mute, restart and close.\n\nMenu: touchpad (PlayStation), Share (Xbox Series), Select + Start (other pads), or F2.\nSelect + R1 save, Select + L1 load, Select + R2 frame unlock (hold), Select + L2 rewind (hold), Select + Start hold = close.",
     "defaultEnabled": true,

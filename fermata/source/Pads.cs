@@ -25,6 +25,9 @@ internal static class Pads
 
     /// <summary>Which Kenney picture set to show, like Oasis Play's Pads.PromptSet: ps4 / ps5, or xbox for any other pad.</summary>
     public static string PromptSet => PlayStation ? Kind : "xbox";
+
+    /// <summary>No controller connected: the menu shows keyboard keys instead of pad buttons.</summary>
+    public static bool Keyboard => !InputManager.IsPadConnected(0) && !InputManager.IsPadConnected(1);
     public static string Name { get; private set; } = "";
 
     private static long _next;
