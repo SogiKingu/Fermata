@@ -117,15 +117,15 @@ internal sealed unsafe class MenuView : IFloatingPanel
 
     private static readonly Dictionary<string, uint> Icons = new();
 
-    /// <summary>A Kenney Input Prompts picture of the pad in use (icons/ps4, ps5 or xbox), 0 when there is none.</summary>
+    /// <summary>A Kenney Input Prompts picture of the pad in use (icons/ps4, ps5 or xbox), or a keyboard key ("keys/f2"); 0 when there is none.</summary>
     private static uint Icon(string name)
     {
-        var key = Pads.PromptSet + "/" + name;
+        var key = name.Contains('/') ? name : Pads.PromptSet + "/" + name;
         if (Icons.TryGetValue(key, out var tex)) return tex;
         tex = 0;
         try
         {
-            var path = Path.Combine(ModDir, "icons", Pads.PromptSet, name + ".png");
+            var path = Path.Combine(ModDir, "icons", key + ".png");
             if (File.Exists(path))
             {
                 var img = Recompiled.RgbaImage.Load(path);
@@ -186,10 +186,22 @@ internal sealed unsafe class MenuView : IFloatingPanel
         return Math.Max(size * 1.05f, tw + size * 0.55f);
     }
 
+    /// <summary>The Kenney picture of that keyboard key (icons/keys), 0 when there is none.</summary>
+    private static uint KeyPicture(char glyph) => glyph switch
+    {
+        Cross => Icon("keys/enter"),
+        Circle => Icon("keys/escape"),
+        ArrowLeft => Icon("keys/left"),
+        ArrowRight => Icon("keys/right"),
+        ArrowUp => Icon("keys/up"),
+        ArrowDown => Icon("keys/down"),
+        _ => 0
+    };
+
     private static float GlyphW(float size, char glyph)
     {
         var key = KeyOf(glyph);
-        return key == null ? size * 1.3f : KeyCapW(size, key) + size * 0.3f;
+        return key == null || KeyPicture(glyph) != 0 ? size * 1.3f : KeyCapW(size, key) + size * 0.3f;
     }
 
     private static float Measure(ImFontPtr font, float size, string visual)
@@ -285,6 +297,14 @@ internal sealed unsafe class MenuView : IFloatingPanel
     private static void Glyph(ImDrawListPtr dl, Vector2 c, float size, char glyph, uint col)
     {
         var key = KeyOf(glyph);
+        var keyPic = key != null ? KeyPicture(glyph) : 0;
+        if (keyPic != 0)
+        {
+            var half = new Vector2(size * 0.65f, size * 0.65f);
+            Image(dl, keyPic, c - half, c + half, col);
+            return;
+        }
+
         if (key != null)
         {
             var kw = KeyCapW(size, key);
@@ -344,6 +364,8 @@ internal sealed unsafe class MenuView : IFloatingPanel
         "l1" => "l1",
         "r1" => "r1",
         "r2" => "r2",
+        "l2" => "l2",
+        ['F', >= '2' and <= '8'] => "keys/f" + button[1],
         _ => null
     };
 

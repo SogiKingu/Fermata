@@ -1,1 +1,2 @@
-﻿Button icons: Kenney Input Prompts (https://kenney.nl/assets/input-prompts), CC0 1.0 public domain.
+Button and key icons: Kenney Input Prompts (https://kenney.nl/assets/input-prompts), CC0 1.0 public domain.
+icons/ps4, ps5, xbox: PlayStation Series and Xbox Series; icons/keys: Keyboard & Mouse. Drawn at 256 px from the pack's vector files.
