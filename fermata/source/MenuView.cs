@@ -26,7 +26,7 @@ internal sealed unsafe class MenuView : IFloatingPanel
 
     private int _pageRows = 13;
 
-    private static ImFontPtr _font, _bold;
+
     private static bool _fontTried;
 
     private static string ModDir => Path.GetFullPath(Path.Combine("mods", "fermata"));
@@ -69,20 +69,38 @@ internal sealed unsafe class MenuView : IFloatingPanel
 
     // ---------------------------------------------------------------- fonts and button pictures
 
+    private static string WinFont(string name) =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), name);
+
+    // English is drawn in the recomp's own font. Its font has no Arabic letters, so Arabic lines use a font that
+    // comes with the system (Windows: Segoe UI, else Tahoma / Arial; Linux: Noto Sans Arabic or DejaVu Sans).
+    private static readonly string[] ArabicFonts =
+    [
+        WinFont("segoeui.ttf"), WinFont("tahoma.ttf"), WinFont("arial.ttf"),
+        "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf", "/usr/share/fonts/noto/NotoSansArabic-Regular.ttf",
+        "/usr/share/fonts/google-noto/NotoSansArabic-Regular.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/TTF/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf"
+    ];
+
+    private static ImFontPtr _arabic;
+
+    /// <summary>False when the system has no Arabic font: the menu is then shown in English only.</summary>
+    internal static bool HasArabicFont => _arabic.Handle != null;
+
     private static void LoadFonts()
     {
         if (_fontTried) return;
         _fontTried = true;
         try
         {
-            var dir = Path.Combine(ModDir, "fonts");
-            var regular = Path.Combine(dir, "IBMPlexSansArabic-Medium.ttf");
-            var bold = Path.Combine(dir, "IBMPlexSansArabic-SemiBold.ttf");
-            var io = ImGui.GetIO();
-            if (File.Exists(regular)) _font = io.Fonts.AddFontFromFileTTF(regular, 32f);
-            if (File.Exists(bold)) _bold = io.Fonts.AddFontFromFileTTF(bold, 32f);
-            if (_bold.Handle == null) _bold = _font;
-            if (_font.Handle == null) Console.Error.WriteLine("[Fermata] Arabic font not found in " + dir);
+            foreach (var path in ArabicFonts)
+            {
+                if (string.IsNullOrEmpty(path) || !File.Exists(path)) continue;
+                _arabic = ImGui.GetIO().Fonts.AddFontFromFileTTF(path, 32f);
+                if (_arabic.Handle != null) break;
+            }
+
+            if (_arabic.Handle == null) Console.Error.WriteLine("[Fermata] no Arabic font on this system: English only");
         }
         catch (Exception ex)
         {
@@ -90,11 +108,12 @@ internal sealed unsafe class MenuView : IFloatingPanel
         }
     }
 
-    private static ImFontPtr Font(bool bold)
-    {
-        var f = bold ? _bold : _font;
-        return f.Handle != null ? f : ImGui.GetFont();
-    }
+    /// <summary>The recomp's own interface font.</summary>
+    private static ImFontPtr Font(bool bold) => ImGui.GetFont();
+
+    /// <summary>The font a line is drawn in: the Arabic font for a line with Arabic in it, else the recomp's font.</summary>
+    private static ImFontPtr Pick(ImFontPtr font, string text) =>
+        _arabic.Handle != null && Arabic.HasArabic(text) ? _arabic : font;
 
     private static readonly Dictionary<string, uint> Icons = new();
 
@@ -175,6 +194,7 @@ internal sealed unsafe class MenuView : IFloatingPanel
 
     private static float Measure(ImFontPtr font, float size, string visual)
     {
+        font = Pick(font, visual);
         float w = 0;
         foreach (var part in Split(visual))
             w += part.Glyph != '\0' ? GlyphW(size, part.Glyph) : ImGui.CalcTextSizeA(font, size, float.MaxValue, 0f, part.Text).X;
@@ -188,6 +208,7 @@ internal sealed unsafe class MenuView : IFloatingPanel
         bool rightAlign = false, float boxWidth = 0f)
     {
         var visual = Arabic.Visual(text);
+        font = Pick(font, visual);
         var lineH = LineHeight(font, size);
         var x = rightAlign ? pos.X + boxWidth - Measure(font, size, visual) : pos.X;
         var y = pos.Y;
@@ -209,14 +230,14 @@ internal sealed unsafe class MenuView : IFloatingPanel
 
     private static void TextIn(ImDrawListPtr dl, ImFontPtr font, float size, Vector2 min, Vector2 max, uint col, string text, bool right)
     {
-        var h = LineHeight(font, size);
+        var h = LineHeight(Pick(font, text), size);
         Text(dl, font, size, new Vector2(min.X, min.Y + (max.Y - min.Y - h) / 2f), col, text, right, max.X - min.X);
     }
 
     private static void TextCentered(ImDrawListPtr dl, ImFontPtr font, float size, Vector2 min, Vector2 max, uint col, string text)
     {
         var w = Measure(font, size, Arabic.Visual(text));
-        var h = LineHeight(font, size);
+        var h = LineHeight(Pick(font, text), size);
         Text(dl, font, size, new Vector2(min.X + (max.X - min.X - w) / 2f, min.Y + (max.Y - min.Y - h) / 2f), col, text);
     }
 
@@ -423,7 +444,7 @@ internal sealed unsafe class MenuView : IFloatingPanel
         var dl = ImGui.GetForegroundDrawList();
         var regular = Font(false);
         var bold = Font(true);
-        var en = _mod.EnglishOnly;
+        var en = _mod.EnglishOnly || !HasArabicFont;
 
         var s = Unit(vp.Size, en, out _pageRows);
         var pad = 24f * s;
@@ -610,7 +631,7 @@ internal sealed unsafe class MenuView : IFloatingPanel
         var dl = ImGui.GetForegroundDrawList();
         var f = Font(false);
         var p = _mod.NoticeText.Split('|');
-        var two = !_mod.EnglishOnly && p.Length > 1;
+        var two = !_mod.EnglishOnly && HasArabicFont && p.Length > 1;
 
         var s = Unit(vp.Size, _mod.EnglishOnly, out _);
         var size = 24f * s;

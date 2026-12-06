@@ -66,7 +66,7 @@ The game is statically recompiled, so its call stack is a real C# call stack tha
 
 ## Credits
 
-- Font: [IBM Plex Sans Arabic](https://github.com/IBM/plex), SIL Open Font License (`fermata/fonts/OFL.txt`)
+- Fonts: English uses the recomp's own font; Arabic uses a font that comes with the system (Segoe UI on Windows). With no Arabic font the menu is English only.
 - Button pictures: [Kenney Input Prompts](https://kenney.nl/assets/input-prompts), CC0 (`fermata/icons/CREDITS.txt`)
 - Made with the help of Claude (Anthropic).
 
