@@ -15,7 +15,7 @@
 - Works with the recomp's **16:9 widescreen**: a loaded state keeps the right view
 - Follows the recomp's **theme colours** and **interface scale**
 - **Button pictures for your controller** (PlayStation 5, PlayStation 4 or Xbox), picked the same way as Oasis Play
-- **Arabic + English** side by side, or **English only**
+- **Arabic + English** side by side, or **English only** (F1 → Mods → Fermata)
 
 ## Install
 
@@ -50,7 +50,7 @@ With no controller connected, the menu shows these keyboard keys instead of cont
 
 A plain Select press still reaches the game (the map) when you let go. L3 + R3 together open the recomp's own menu.
 
-In the menu: D-pad to move, ✕ / A to choose, ○ / B to go back, ← → to change a value.
+In the menu: D-pad to move, ✕ / A to choose, ○ / B to go back, ← → to change a value. The slot shows when it was saved. Restart and Close need ✕ twice, so a stray press doesn't lose your progress. Rewind is on its shortcut only.
 
 ## Good to know
 
@@ -93,7 +93,7 @@ License: GPL-3.0.
 - يشتغل مع **16:9** حق الريكومب: الحالة اللي تحمّلها تحافظ على العرض الصحيح
 - **ألوان ثيم الريكومب** و**مقياس الواجهة**
 - **صور أزرار يدك** (PS5 أو PS4 أو Xbox) بنفس طريقة Oasis Play
-- **عربي + English** جنب بعض، أو **English بس**
+- **عربي + English** جنب بعض، أو **English بس** (من F1 ← Mods ← Fermata)
 
 ### التثبيت
 
@@ -113,6 +113,8 @@ License: GPL-3.0.
 - **F5 / F8:** حفظ / تحميل، **F6 / F7:** الخانة
 
 ضغطة Select لحالها توصل للعبة (الخريطة) لما تفكها. L3 و R3 مع بعض يفتحون قائمة الريكومب نفسها.
+
+في القائمة: الخانة تبين وقت الحفظ، وإعادة اللعبة وإغلاقها يبون ✕ مرتين عشان ضغطة غلط ما تضيّع لعبك. الترجيع بالاختصار بس.
 
 ### حلو تعرف
 

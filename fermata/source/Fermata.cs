@@ -77,7 +77,10 @@ public sealed class FermataMod : IMod
     private long _startDownAt = -1;
     private bool _closeFired;
     private bool _stickOther; // both sticks touched: that's the recomp's own menu, not save / load
-    private bool _rewindFromMenu, _rewindCombo, _rewindKey;
+    private bool _rewindCombo, _rewindKey;
+    private string _armedId = ""; // restart / close: the first ✕ asks, the second one does it
+    private long _armedUntil;
+    private const int ConfirmMs = 3000;
     private bool _turboToggle, _turboCombo, _turboKey;
     private bool _waitRelease;
     private int _repeatButton = -1;
@@ -159,7 +162,7 @@ public sealed class FermataMod : IMod
         ImGui.Text("Keyboard: F2 menu, F5 save, F8 load, F6/F7 slot, F3 rewind, F4 fast forward");
         ImGui.Text($"Rewind buffer: {RewindBuffer.Seconds:0} s");
         var english = EnglishOnly;
-        if (ImGui.Checkbox("English only (no Arabic)", ref english)) SetEnglishOnly(english);
+        if (ImGui.Checkbox("Menu language: English only (off = English + Arabic)", ref english)) SetEnglishOnly(english);
         ImGui.Text($"Open the menu in game with: {MenuButtonText()} (or F2)");
     }
 
@@ -414,12 +417,6 @@ public sealed class FermataMod : IMod
         _held[b] = false;
         if (b == _repeatButton) _repeatButton = -1;
 
-        if (b == Pads.A && _rewindFromMenu)
-        {
-            _rewindFromMenu = false;
-            UpdateRewind();
-        }
-
         if (MenuOpen) return;
 
         switch (b)
@@ -499,7 +496,7 @@ public sealed class FermataMod : IMod
 
     private void UpdateRewind()
     {
-        var on = !MenuOpen && (_rewindFromMenu || _rewindCombo || _rewindKey);
+        var on = !MenuOpen && (_rewindCombo || _rewindKey);
         if (on && !_rewindHeld) Notice("Rewinding...|جاري الترجيع...", 600);
         _rewindHeld = on;
     }
@@ -582,11 +579,11 @@ public sealed class FermataMod : IMod
         Pads.Refresh(true);
         MenuOpen = true;
         _maskAll = true;
-        _rewindFromMenu = _rewindCombo = _turboCombo = false;
+        _rewindCombo = _turboCombo = false;
         UpdateRewind();
         UpdateTurbo();
         _pauseRequested = true;
-        ShowPage(Page.Main, 0);
+        ShowPage(Page.Main);
     }
 
     internal void CloseMenu()
@@ -599,13 +596,15 @@ public sealed class FermataMod : IMod
         UpdateRewind();
     }
 
-    private void ShowPage(Page page, int sel)
+    /// <summary>Opens a page with the row <paramref name="selId"/> chosen (the first row when there is none).</summary>
+    private void ShowPage(Page page, string selId = "")
     {
         CurrentPage = page;
         Rows = BuildRows(page);
-        Sel = Math.Clamp(sel, 0, Math.Max(0, Rows.Count - 1));
+        Sel = Math.Max(0, Rows.FindIndex(r => r.Id == selId));
         FirstRow = 0;
         Status = "";
+        _armedId = "";
     }
 
     private void Refresh()
@@ -659,14 +658,12 @@ public sealed class FermataMod : IMod
                 Add("load", "Load State", "تحميل الحالة", slotFull,
                     slotFull ? $"Goes back to slot {Slot + 1} (saved {File.GetLastWriteTime(PathFor(Slot)):dd/MM HH:mm})|يرجعك للخانة {Slot + 1}"
                         : $"Slot {Slot + 1} is empty|الخانة {Slot + 1} فاضية");
-                Add("slot", "Slot", "الخانة", true, "← → or ✕ to change the slot|← → أو ✕ لتغيير الخانة",
-                    (Slot + 1).ToString(), (Slot + 1).ToString());
-                // with no controller, rewinding is F3 held (Enter can't be held through the menu closing)
-                var hold = Pads.Keyboard ? "F3" : "✕";
-                Add("rewind", $"Rewind: hold {hold}", $"ترجيع: اضغط مطوّل {hold}", RewindBuffer.Count > 0,
-                    RewindBuffer.Count > 0
-                        ? $"Hold {hold} to go back in time ({RewindBuffer.Seconds:0} s kept), let go to play|اضغط {hold} مطوّل ترجع اللعبة لورا، وفكّه تكمل"
-                        : "Nothing to rewind yet, play a little first|ما فيه شي للترجيع، العب شوي أول");
+                // the slot shows when it was saved, so you know before saving over it
+                var slotVal = slotFull ? $"{Slot + 1} · {File.GetLastWriteTime(PathFor(Slot)):dd/MM HH:mm}" : (Slot + 1).ToString();
+                Add("slot", "Slot", "الخانة", true,
+                    slotFull ? "← → or ✕ to change the slot (saving replaces this one)|← → أو ✕ لتغيير الخانة (الحفظ يكتب فوقها)"
+                        : $"Slot {Slot + 1} is empty, ← → or ✕ to change|الخانة {Slot + 1} فاضية، ← → أو ✕ للتغيير",
+                    slotVal, slotVal);
                 Add("turbo", "Frame Unlock on/off", "فك الفريمات (تسريع)", true,
                     "Speeds the game up; choose again to stop|يسرّع اللعبة، واختاره مرة ثانية يوقف",
                     OnOff(_turboToggle), OnOffAr(_turboToggle));
@@ -674,11 +671,10 @@ public sealed class FermataMod : IMod
                 Add("qol", "Quality of Life", "تحسينات اللعب", true,
                     "The recomp's quality of life options|خيارات تحسين اللعب حقت الريكومب");
                 Add("mute", "Mute on/off", "كتم الصوت", true, "", OnOff(Muted), OnOffAr(Muted));
-                Add("lang", "Language", "اللغة", true, "Arabic and English, or English only|عربي وإنجليزي، أو إنجليزي بس",
-                    EnglishOnly ? "English" : "English + عربي", EnglishOnly ? "English" : "English + عربي");
                 Add("restart", "Restart Game", "إعادة اللعبة", true,
-                    "Starts the game from the beginning (unsaved progress is lost)|يبدأ اللعبة من أولها (اللي ما حفظته يروح)");
-                Add("close", "Close Game", "إغلاق اللعبة", true, "Closes the game|يقفل اللعبة");
+                    "Starts the game from the beginning (unsaved progress is lost), ✕ twice|يبدأ اللعبة من أولها (اللي ما حفظته يروح)، ✕ مرتين");
+                Add("close", "Close Game", "إغلاق اللعبة", true,
+                    "Closes the game (unsaved progress is lost), ✕ twice|يقفل اللعبة (اللي ما حفظته يروح)، ✕ مرتين");
                 break;
             }
             case Page.Cheats:
@@ -749,10 +745,12 @@ public sealed class FermataMod : IMod
             case Pads.Up:
                 Sel = (Sel + Rows.Count - 1) % Rows.Count;
                 Status = "";
+                _armedId = "";
                 return;
             case Pads.Down:
                 Sel = (Sel + 1) % Rows.Count;
                 Status = "";
+                _armedId = "";
                 return;
             case Pads.Left:
                 Change(Rows[Sel], -1);
@@ -762,7 +760,7 @@ public sealed class FermataMod : IMod
                 return;
             case Pads.B:
                 if (CurrentPage == Page.Main) CloseMenu();
-                else ShowPage(Page.Main, CurrentPage == Page.Cheats ? 5 : 6);
+                else ShowPage(Page.Main, CurrentPage == Page.Cheats ? "cheats" : "qol");
                 return;
             case Pads.A:
                 Activate(Rows[Sel]);
@@ -776,9 +774,6 @@ public sealed class FermataMod : IMod
         if (!row.On) return;
         switch (row.Id)
         {
-            case "lang":
-                SetEnglishOnly(!EnglishOnly);
-                break;
             case "slot":
                 SetSlot((Slot + dir + SlotCount) % SlotCount);
                 break;
@@ -803,6 +798,21 @@ public sealed class FermataMod : IMod
         Refresh();
     }
 
+    /// <summary>True on the second ✕ on the same row within <see cref="ConfirmMs"/>; the first one only arms it.</summary>
+    private bool Confirmed(string id)
+    {
+        var now = Environment.TickCount64;
+        if (_armedId == id && now < _armedUntil)
+        {
+            _armedId = "";
+            return true;
+        }
+
+        _armedId = id;
+        _armedUntil = now + ConfirmMs;
+        return false;
+    }
+
     private void Activate(Row row)
     {
         if (!row.On)
@@ -825,31 +835,25 @@ public sealed class FermataMod : IMod
             case "slot":
                 Change(row, +1);
                 return;
-            case "rewind":
-                CloseMenu();
-                _waitRelease = false;
-                _rewindFromMenu = _held[Pads.A];
-                UpdateRewind();
-                if (!_rewindFromMenu) Notice("Hold F3 to rewind|اضغط F3 مطوّل للترجيع", 2500);
-                return;
             case "turbo":
                 _turboToggle = !_turboToggle;
                 CloseMenu();
                 Notice(_turboToggle ? "Frame unlock on|فك الفريمات شغّال" : "Frame unlock off|فك الفريمات طافي", 1500);
                 return;
             case "cheats":
-                ShowPage(Page.Cheats, 0);
+                ShowPage(Page.Cheats);
                 return;
             case "qol":
-                ShowPage(Page.Qol, 0);
-                return;
-            case "lang":
-                SetEnglishOnly(!EnglishOnly);
-                Refresh();
+                ShowPage(Page.Qol);
                 return;
             case "mute":
                 SetMute(!Muted);
                 Refresh();
+                return;
+            case "restart" or "close" when !Confirmed(row.Id):
+                SetStatus(row.Id == "restart"
+                    ? "Press ✕ again to restart the game|اضغط ✕ مرة ثانية عشان تعيد اللعبة"
+                    : "Press ✕ again to close the game|اضغط ✕ مرة ثانية عشان تقفل اللعبة", ConfirmMs);
                 return;
             case "restart":
                 RewindBuffer.Clear();
@@ -976,10 +980,6 @@ internal sealed class QolOptions
             (Recompiled.QualityOfLifeOptions.IncreaseInvincibilityFrames, "qol.invincibility_frames", "More invincibility frames", "حماية أطول بعد الضربة", "وقت أطول ما ينضرب فيه بعد الضربة"),
             (Recompiled.QualityOfLifeOptions.SkipPrologue, "qol.skip_prologue", "Skip prologue", "تخطي المقدمة", "يبدأ بعد مقدمة ريختر"),
             (Recompiled.QualityOfLifeOptions.RestoreFairySong, "qol.fairy_song", "Restore fairy song", "إرجاع أغنية الجنية", "يرجع أغنية الجنية الأصلية"),
-            (Recompiled.QualityOfLifeOptions.DebugHitboxes, "qol.debug_hitboxes", "Show hitboxes", "إظهار مربعات الضرب", "للتجربة: يبين مربعات الضرب"),
-            (Recompiled.QualityOfLifeOptions.DebugPrint, "qol.debug_print", "Debug text", "نصوص التصحيح", "للتجربة: نصوص المطورين"),
-            (Recompiled.QualityOfLifeOptions.DebugStageSelect, "qol.debug_stage_select", "Debug stage select", "اختيار المرحلة", "للتجربة: اختيار أي مرحلة"),
-            (Recompiled.QualityOfLifeOptions.EasterEggs, "qol.easter_eggs", "Easter eggs", "الأسرار المخفية", "إضافات مخفية من الريكومب"),
         ];
 
         var result = new List<QolOptions>();

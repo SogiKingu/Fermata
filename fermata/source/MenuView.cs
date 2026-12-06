@@ -562,7 +562,9 @@ internal sealed unsafe class MenuView : IFloatingPanel
             if (it.ValEn != "")
             {
                 var off = it.ValEn is "Off";
-                var badgeW = (en ? 150f : 190f) * s;
+                var vt = en || it.ValEn == it.ValAr ? it.ValEn : it.ValEn + " | " + it.ValAr;
+                // wider for a long value (the slot with its date)
+                var badgeW = Math.Max((en ? 150f : 190f) * s, Measure(bold, 21 * s, Arabic.Visual(vt)) + 36f * s);
                 var vx = en ? rMax.X - pad / 2f - badgeW : rMin.X + rw * 0.5f - badgeW / 2f;
                 var vMin = new Vector2(vx, rMin.Y + (rMax.Y - rMin.Y) * 0.16f);
                 var vMax = vMin + new Vector2(badgeW, (rMax.Y - rMin.Y) * 0.68f);
@@ -584,7 +586,6 @@ internal sealed unsafe class MenuView : IFloatingPanel
                 }
 
                 dl.AddRectFilled(vMin, vMax, fill, (vMax.Y - vMin.Y) * 0.5f);
-                var vt = en || it.ValEn == it.ValAr ? it.ValEn : it.ValEn + " | " + it.ValAr;
                 TextCentered(dl, bold, 21 * s, vMin, vMax, text, vt);
                 half = en ? rw - badgeW - pad * 1.5f : rw * 0.5f - badgeW / 2f - 10 * s - pad / 2f;
             }
