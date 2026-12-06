@@ -28,7 +28,7 @@ namespace Fermata;
  *   Select + R1    save state          Select + L1    load state
  *   Select + R2    fast forward (hold) Select + L2    rewind (hold)
  *   R3 / L3        save / load (on release; pressing both opens the recomp's own menu instead)
- * Keyboard: F2 menu, F5 save, F8 load, F6/F7 slot, F3 rewind (hold), F4 fast forward (hold).
+ * Keyboard: F2 menu, F5 save, F8 load, F6/F7 slot, F3 rewind (hold), F4 fast forward (hold), F12 screenshot.
  *
  * While the menu is open the game is paused (the game thread waits inside VSync) and muted.
  */
@@ -39,7 +39,7 @@ public sealed class FermataMod : IMod
     // Silk.NET.Input.Key values (GLFW layout), hardcoded so the mod doesn't need Silk.NET when it compiles
     private const int KeyEnter = 257, KeyEscape = 256, KeyBackspace = 259, KeyRight = 262, KeyLeft = 263,
         KeyDown = 264, KeyUp = 265, KeyF2 = 291, KeyF3 = 292, KeyF4 = 293, KeyF5 = 294, KeyF6 = 295,
-        KeyF7 = 296, KeyF8 = 297, KeyPadEnter = 335;
+        KeyF7 = 296, KeyF8 = 297, KeyF12 = 301, KeyPadEnter = 335;
 
     // PlayStation pad bits as the game reads them (PadReadEvent, active low)
     private const ushort PsxSelect = 0x0100, PsxStart = 0x0800, PsxL2 = 0x0001, PsxR2 = 0x0002, PsxL1 = 0x0004, PsxR1 = 0x0008;
@@ -159,7 +159,8 @@ public sealed class FermataMod : IMod
         ImGui.Separator();
         ImGui.Text($"Controller: {(Pads.Name.Length > 0 ? Pads.Name : "none")} ({Pads.Kind}, menu: {MenuButtonText()})");
         ImGui.Text("Select+R1 save, Select+L1 load, Select+R2 fast forward, Select+L2 rewind, Select+Start hold = close");
-        ImGui.Text("Keyboard: F2 menu, F5 save, F8 load, F6/F7 slot, F3 rewind, F4 fast forward");
+        ImGui.Text("Keyboard: F2 menu, F5 save, F8 load, F6/F7 slot, F3 rewind, F4 fast forward, F12 screenshot");
+        ImGui.Text($"Screenshots: {Screenshot.Folder}");
         ImGui.Text($"Rewind buffer: {RewindBuffer.Seconds:0} s");
         var english = EnglishOnly;
         if (ImGui.Checkbox("Menu language: English only (off = English + Arabic)", ref english)) SetEnglishOnly(english);
@@ -521,6 +522,12 @@ public sealed class FermataMod : IMod
             return;
         }
 
+        if (e.Key == KeyF12)
+        {
+            Screenshot.Request();
+            return;
+        }
+
         if (MenuOpen)
         {
             switch (e.Key)
@@ -667,6 +674,8 @@ public sealed class FermataMod : IMod
                 Add("turbo", "Frame Unlock on/off", "فك الفريمات (تسريع)", true,
                     "Speeds the game up; choose again to stop|يسرّع اللعبة، واختاره مرة ثانية يوقف",
                     OnOff(_turboToggle), OnOffAr(_turboToggle));
+                Add("shot", "Screenshot", "تصوير الشاشة", true,
+                    "Saves the game picture (without this menu) to the screenshots folder, also F12|يحفظ صورة اللعبة (بدون القائمة) في مجلد screenshots، وكمان F12");
                 Add("cheats", "Cheats", "الشيتات", true, "Invincible, fly, speed, gold...|لا يموت، طيران، سرعة، ذهب...");
                 Add("qol", "Quality of Life", "تحسينات اللعب", true,
                     "The recomp's quality of life options|خيارات تحسين اللعب حقت الريكومب");
@@ -834,6 +843,9 @@ public sealed class FermataMod : IMod
                 return;
             case "slot":
                 Change(row, +1);
+                return;
+            case "shot":
+                Screenshot.Request(); // the picture is the game only, so the menu can stay open
                 return;
             case "turbo":
                 _turboToggle = !_turboToggle;

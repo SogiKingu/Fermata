@@ -56,6 +56,7 @@ internal sealed unsafe class MenuView : IFloatingPanel
         try
         {
             _mod.Tick();
+            Screenshot.TakeIfRequested(_mod);
             ReadTheme();
             LoadFonts();
             if (_mod.MenuOpen) DrawMenu();
@@ -430,6 +431,7 @@ internal sealed unsafe class MenuView : IFloatingPanel
                 (["F6", "F7"], "Slot", "الخانة", "/"),
                 (["F4"], "Unlock (hold)", "فك الفريمات (مطوّل)", "+"),
                 (["F3"], "Rewind (hold)", "ترجيع (مطوّل)", "+"),
+                (["F12"], "Screenshot", "تصوير الشاشة", "+"),
             ];
 
         var menu = Pads.Mode switch

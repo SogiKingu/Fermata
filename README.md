@@ -9,7 +9,7 @@
 ## Features
 
 - **Save states** in 10 slots, saved right where you are, plus **rewind** (about a minute back)
-- **Frame unlock** (fast forward), **mute**, **restart** and **close game**
+- **Frame unlock** (fast forward), **screenshots**, **mute**, **restart** and **close game**
 - **Cheats**: invincible, fly, no clip, speed, high jump, full heal, gold, level up, and a shortcut to the recomp's own cheat windows
 - **Quality of life**: all of the recomp's QoL options as on / off rows
 - Works with the recomp's **16:9 widescreen**: a loaded state keeps the right view
@@ -45,6 +45,7 @@ The game compiles the mod itself when it starts; nothing to build.
 | F5 / F8 | Save / load |
 | F6 / F7 | Previous / next slot |
 | F3 / F4 (hold) | Rewind / frame unlock |
+| F12 | Screenshot |
 
 With no controller connected, the menu shows these keyboard keys instead of controller buttons (Enter to choose, Esc to go back).
 
@@ -57,7 +58,7 @@ In the menu: D-pad to move, ✕ / A to choose, ○ / B to go back, ← → to ch
 - Save during normal play, not in a loading screen or a menu.
 - Music is not part of a state: after loading a state from another area the old music may play until the next area.
 - Sound effects cut for a moment on load and rewind.
-- States are kept in `savestates` next to the game.
+- States are kept in `savestates` next to the game, screenshots in `screenshots` (the game picture only, without the menu).
 - A big update of the recomp can make older states unusable.
 
 ## How it works
@@ -87,7 +88,7 @@ License: GPL-3.0.
 ### المميزات
 
 - **حفظ الحالة** في 10 خانات، يحفظ مكانك بالضبط، و**ترجيع** (حوالي دقيقة لورا)
-- **فك الفريمات** (تسريع)، **كتم الصوت**، **إعادة اللعبة** و**إغلاقها**
+- **فك الفريمات** (تسريع)، **تصوير الشاشة**، **كتم الصوت**، **إعادة اللعبة** و**إغلاقها**
 - **شيتات**: لا يموت، طيران، اختراق الجدران، السرعة، قفز عالي، تعبئة الصحة، ذهب، رفع المستوى، واختصار لنوافذ الشيتات حقت الريكومب
 - **تحسينات اللعب**: كل خيارات الريكومب شغّال / طافي
 - يشتغل مع **16:9** حق الريكومب: الحالة اللي تحمّلها تحافظ على العرض الصحيح
@@ -110,7 +111,7 @@ License: GPL-3.0.
 - **Select + L2 مطوّل:** ترجيع
 - **Select + Start مطوّل:** إغلاق اللعبة
 - **R3 / L3:** حفظ / تحميل
-- **F5 / F8:** حفظ / تحميل، **F6 / F7:** الخانة
+- **F5 / F8:** حفظ / تحميل، **F6 / F7:** الخانة، **F12:** تصوير الشاشة
 
 ضغطة Select لحالها توصل للعبة (الخريطة) لما تفكها. L3 و R3 مع بعض يفتحون قائمة الريكومب نفسها.
 
@@ -121,7 +122,7 @@ License: GPL-3.0.
 - احفظ وأنت تلعب، مو في شاشة تحميل أو قائمة.
 - الموسيقى ما تنحفظ: لو حمّلت حالة من منطقة ثانية ممكن تكمل الموسيقى القديمة لين تغيّر المنطقة.
 - أصوات المؤثرات تنقطع لحظة التحميل والترجيع.
-- الحفظات في مجلد `savestates` جنب اللعبة.
+- الحفظات في مجلد `savestates` جنب اللعبة، والصور في `screenshots` (صورة اللعبة بس بدون القائمة).
 - تحديث كبير للريكومب ممكن يخرب الحفظات القديمة.
 
 Fermata مو من فريق SymphonyRecomp ولا تابع لهم، فلا تطلب منهم مساعدة فيه. ولازم تكون عندك نسختك الأصلية من اللعبة.
