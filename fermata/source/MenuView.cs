@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.Numerics;
 using Hexa.NET.ImGui;
+using RecompOne.Runtime.Hle;
 using RecompOne.Runtime.Host;
 using RecompOne.UI;
+using Silk.NET.OpenGL;
 
 namespace Fermata;
 
@@ -129,8 +131,7 @@ internal sealed unsafe class MenuView : IFloatingPanel
             var path = Path.Combine(ModDir, "icons", key + ".png");
             if (File.Exists(path))
             {
-                var img = Recompiled.RgbaImage.Load(path);
-                tex = HostWindow.UploadTexture(img.Pixels, img.Width, img.Height);
+                if (Recomp.LoadPicture(path) is { } img) tex = HostWindow.UploadTexture(img.Pixels, img.Width, img.Height);
             }
         }
         catch (Exception ex)
@@ -140,6 +141,44 @@ internal sealed unsafe class MenuView : IFloatingPanel
 
         Icons[key] = tex;
         return tex;
+    }
+
+    private sealed record SlotPicture(long Stamp, uint Tex, int Width, int Height);
+
+    private static readonly Dictionary<string, SlotPicture> SlotPictures = new();
+
+    /// <summary>The picture of a save, loaded again when the file changes; null when it has none (saved before 0.3).</summary>
+    private static SlotPicture? PictureOfSave(string path)
+    {
+        var file = Slots.PictureOf(path);
+        var stamp = File.Exists(file) ? File.GetLastWriteTimeUtc(file).Ticks : 0;
+        if (SlotPictures.TryGetValue(file, out var p) && p.Stamp == stamp) return p.Tex != 0 ? p : null;
+
+        var gl = GpuGlAccess.Gl;
+        if (p is { Tex: not 0 }) gl?.DeleteTexture(p.Tex);
+        p = new SlotPicture(stamp, 0, 0, 0);
+        try
+        {
+            if (stamp != 0 && Recomp.LoadPicture(file) is { } img)
+            {
+                var tex = HostWindow.UploadTexture(img.Pixels, img.Width, img.Height);
+                if (tex != 0 && gl != null)
+                {
+                    gl.BindTexture(TextureTarget.Texture2D, tex);
+                    gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)GLEnum.Linear);
+                    gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)GLEnum.Linear);
+                }
+
+                p = new SlotPicture(stamp, tex, img.Width, img.Height);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[Fermata] slot picture: {ex.Message}");
+        }
+
+        SlotPictures[file] = p;
+        return p.Tex != 0 ? p : null;
     }
 
     private static void Image(ImDrawListPtr dl, uint tex, Vector2 min, Vector2 max, uint tint)
@@ -495,11 +534,14 @@ internal sealed unsafe class MenuView : IFloatingPanel
             var w = sideW - pad * 1.2f;
             var tMin = new Vector2(x, origin.Y + pad * 0.5f);
             var tMax = new Vector2(x + w, origin.Y + barH);
-            TextIn(dl, bold, 23 * s, tMin, tMax, L.TitleText, "Shortcuts", false);
-            if (!en) TextIn(dl, bold, 23 * s, tMin, tMax, L.TitleText, "الاختصارات", true);
+            (string Path, string En, string Ar) preview = _mod.Sel < _mod.Rows.Count ? _mod.PreviewOf(_mod.Rows[_mod.Sel].Id) : ("", "", "");
+            var showsSave = preview.Path != "";
+            TextIn(dl, bold, 23 * s, tMin, tMax, L.TitleText, showsSave ? preview.En : "Shortcuts", false);
+            if (!en) TextIn(dl, bold, 23 * s, tMin, tMax, L.TitleText, showsSave ? preview.Ar : "الاختصارات", true);
+            if (showsSave) DrawSave(dl, preview.Path, new Vector2(x, origin.Y + barH + 16 * s), w, s, round, en);
 
-            var list = Shortcuts();
-            var step = Math.Min(row * 2.15f, (H - barH - 16 * s - pad * 0.5f) / list.Length);
+            var list = showsSave ? [] : Shortcuts();
+            var step = Math.Min(row * 2.15f, (H - barH - 16 * s - pad * 0.5f) / Math.Max(1, list.Length));
             var y = origin.Y + barH + 16 * s;
             foreach (var (buttons, textEn, textAr, sep) in list)
             {
@@ -529,9 +571,10 @@ internal sealed unsafe class MenuView : IFloatingPanel
         var top = origin.Y;
         var (titleEn, titleAr) = _mod.CurrentPage switch
         {
+            FermataMod.Page.States => ("Save Options", "خيارات الحفظ"),
             FermataMod.Page.Cheats => ("Cheats", "الشيتات"),
             FermataMod.Page.Qol => ("Quality of Life", "تحسينات اللعب"),
-            _ => ("Fermata by Sogi", "القائمة")
+            _ => ("Fermata By SogiKingu", "القائمة")
         };
         var hMin = new Vector2(mx + pad, top + pad * 0.5f);
         var hMax = new Vector2(mx + W - pad, top + barH);
@@ -644,6 +687,31 @@ internal sealed unsafe class MenuView : IFloatingPanel
         var fMax = new Vector2(mx + W - pad, top + H - pad);
         TextIn(dl, regular, 20 * s, fMin, fMax, L.Muted, change ? "✕ Change      ○ Back" : "✕ Select      ○ Back", false);
         if (!en) TextIn(dl, regular, 20 * s, fMin, fMax, L.Muted, change ? "✕ تغيير     ○ رجوع" : "✕ اختيار     ○ رجوع", true);
+    }
+
+    /// <summary>In place of the shortcuts: the picture of the save the selected row is about, and when it was made.</summary>
+    private static void DrawSave(ImDrawListPtr dl, string path, Vector2 pos, float w, float s, float round, bool en)
+    {
+        var has = Slots.Has(path);
+        var pic = has ? PictureOfSave(path) : null;
+        var h = pic != null ? w * pic.Height / pic.Width : w * 9f / 16f;
+        var max = pos + new Vector2(w, h);
+        dl.AddRectFilled(pos, max, L.Card, round);
+        if (pic != null)
+        {
+            dl.AddImageRounded(ImGuiUtils.Tex((nint)pic.Tex), pos, max, Vector2.Zero, Vector2.One, 0xFFFFFFFFu, round);
+        }
+        else
+        {
+            var mid = (pos.Y + max.Y) / 2f;
+            var (noEn, noAr) = has ? ("No picture", "ما فيه صورة") : ("Empty", "فاضية");
+            TextCentered(dl, Font(false), 21 * s, pos, en ? max : new Vector2(max.X, mid), L.Muted, noEn);
+            if (!en) TextCentered(dl, Font(false), 21 * s, new Vector2(pos.X, mid), max, L.Muted, noAr);
+        }
+
+        dl.AddRect(pos, max, L.Border, round, 0, Math.Max(1f, 1.5f * s));
+        if (has)
+            TextCentered(dl, Font(true), 21 * s, new Vector2(pos.X, max.Y + 8 * s), new Vector2(max.X, max.Y + 40 * s), L.Text, Slots.When(path));
     }
 
     /// <summary>A short notice at the top of the screen (saved, loaded, slot...).</summary>

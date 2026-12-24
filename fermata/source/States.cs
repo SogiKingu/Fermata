@@ -24,12 +24,12 @@ namespace Fermata;
  * same VSync call again, so the live C# call chain matches the one that existed when it was taken.
  *
  * Kept: main RAM, scratchpad, CPU and GTE registers, VRAM (read back from the GPU), SPU RAM and the
- * loaded code overlays. Not kept: the CD / XA music position, SPU voice registers (voices are silenced).
+ * loaded code overlays, the CD music (track, position, volume). Not kept: SPU voice registers (voices are silenced).
  */
 internal sealed class Snapshot
 {
     private const uint Magic = 0x54535353; // "SSST"
-    private const int Version = 2; // 2: + the recomp's widescreen state
+    private const int Version = 3; // 2: + the recomp's widescreen state, 3: + the recomp's build and the CD music
 
     private const BindingFlags Priv = BindingFlags.NonPublic | BindingFlags.Instance;
     private const BindingFlags PrivStatic = BindingFlags.NonPublic | BindingFlags.Static;
@@ -66,6 +66,8 @@ internal sealed class Snapshot
     public Dictionary<string, uint> Cpu = new();
     public Dictionary<string, byte[]> GteRegs = new();
     public Dictionary<string, string> Patch = new(); // widescreen / display state of the recomp (C# side)
+    public string Build = ""; // the recomp build that made it, empty for a state from before 0.3
+    public Dictionary<string, int>? Music; // null: leave the music alone
     public byte[] Ram = [];
     public byte[] Scratch = [];
     public byte[] SpuRam = [];
@@ -79,6 +81,8 @@ internal sealed class Snapshot
         {
             CreatedUtc = DateTime.UtcNow.ToBinary(),
             Stage = stage,
+            Build = Recomp.Build,
+            Music = Fermata.Music.Capture(),
             Ram = (byte[])((byte[])RamField.GetValue(mem)!).Clone(),
             Scratch = (byte[])((byte[])ScratchField.GetValue(mem)!).Clone(),
             SpuRam = (byte[])RT.Spu!.Ram.Clone(),
@@ -136,6 +140,7 @@ internal sealed class Snapshot
 
         // the recomp's widescreen code keeps part of its state outside RAM: put it back too, then let it redo its view
         PatchState.Restore(Patch);
+        Fermata.Music.Restore(Music);
     }
 
     private void RestoreOverlays(CpuContext c, IMemory m)
@@ -238,6 +243,15 @@ internal sealed class Snapshot
                 w.Write(v);
             }
 
+            w.Write(Build);
+            w.Write(Music?.Count ?? 0);
+            if (Music != null)
+                foreach (var (k, v) in Music)
+                {
+                    w.Write(k);
+                    w.Write(v);
+                }
+
             WriteBlob(w, Ram);
             WriteBlob(w, Scratch);
             WriteBlob(w, SpuRam);
@@ -278,6 +292,14 @@ internal sealed class Snapshot
         {
             var patchCount = r.ReadInt32();
             for (var i = 0; i < patchCount; i++) s.Patch[r.ReadString()] = r.ReadString();
+        }
+
+        if (version >= 3)
+        {
+            s.Build = r.ReadString();
+            var musicCount = r.ReadInt32();
+            s.Music = new Dictionary<string, int>();
+            for (var i = 0; i < musicCount; i++) s.Music[r.ReadString()] = r.ReadInt32();
         }
 
         s.Ram = ReadBlob(r);
@@ -416,6 +438,7 @@ internal sealed class Rewind
         public Dictionary<string, uint> Cpu = new();
         public Dictionary<string, byte[]> Gte = new();
         public Dictionary<string, string> Patch = new();
+        public Dictionary<string, int> Music = new();
         public Paged Ram = null!, Scratch = null!, Spu = null!, Vram = null!;
         public long Bytes;
     }
@@ -428,6 +451,9 @@ internal sealed class Rewind
     private int _counter;
     private ushort[] _vramBuf = new ushort[Snapshot.VramW * Snapshot.VramH];
     private Snapshot? _work;
+
+    /// <summary>The music of the last state gone back to: put back once, when the rewind ends (not on every step).</summary>
+    public Dictionary<string, int>? MusicAtEnd;
 
     public int Interval { get; private set; } = 10;
     public int Count => _entries.Count;
@@ -467,6 +493,7 @@ internal sealed class Rewind
         e.Cpu = regs.Cpu;
         e.Gte = regs.GteRegs;
         e.Patch = regs.Patch;
+        e.Music = Music.Capture();
         e.Bytes = added + 4096;
 
         _entries.Add(e);
@@ -510,6 +537,7 @@ internal sealed class Rewind
             w.GteRegs = e.Gte;
             w.Patch = e.Patch;
             w.Apply(c, mem);
+            MusicAtEnd = e.Music;
             _counter = 0;
             return true;
         }
@@ -539,11 +567,10 @@ internal static class PatchState
 
     private static FieldInfo[] Find()
     {
-        var asm = typeof(Recompiled.MovementCheat).Assembly;
         var list = new List<FieldInfo>();
         foreach (var name in TypeNames)
         {
-            var t = asm.GetType(name);
+            var t = Recomp.Find(name);
             if (t == null) continue;
             foreach (var f in t.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
             {
